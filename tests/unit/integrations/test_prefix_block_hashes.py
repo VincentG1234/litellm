@@ -109,16 +109,19 @@ async def test_preserves_metadata_without_mutation_and_reaches_spend_row(bucket:
     assert data == before
     assert result is not data
     timestamp: Final = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    hash_ids: Final = _hashes(result, bucket)
+    prompt_tokens: Final = (len(hash_ids) - 1) * PREFIX_BLOCK_HASHES_BLOCK_SIZE + 1
     payload: Final = get_logging_payload(
         kwargs={"model": "gpt-4o", "call_type": "acompletion", "litellm_params": {bucket: result[bucket]}},
-        response_obj={},
+        response_obj={"usage": {"prompt_tokens": prompt_tokens, "completion_tokens": 0, "total_tokens": prompt_tokens}},
         start_time=timestamp,
         end_time=timestamp,
     )
     stored: Final = json.loads(payload["metadata"])
+    assert payload["prompt_tokens"] == prompt_tokens
     assert stored["spend_logs_metadata"] == {
         "existing": "retained",
-        "prefix_block_hashes": {"block_size": PREFIX_BLOCK_HASHES_BLOCK_SIZE, "hash_ids": _hashes(result, bucket)},
+        "prefix_block_hashes": {"block_size": PREFIX_BLOCK_HASHES_BLOCK_SIZE, "hash_ids": hash_ids},
     }
 
 
