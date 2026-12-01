@@ -9407,7 +9407,10 @@ def test_spend_row_keeps_prefix_hashes_only_when_they_match_stored_prompt_tokens
         {"prompt_tokens": prompt_tokens, "completion_tokens": 17, "total_tokens": prompt_tokens + 17},
     )
     stored: Final = json.loads(row["metadata"])
-    expected: Final = {"owner": "kept", **({"prefix_block_hashes": dict(hashes)} if kept else {})}
+    expected: Final = {
+        "owner": "kept",
+        **({"prefix_block_hashes": dict(hashes)} if kept else {"prefix_block_hashes_status": "token_count_mismatch"}),
+    }
     assert stored["spend_logs_metadata"] == expected
     assert stored["status"] == "success"
     assert (row["prompt_tokens"], row["completion_tokens"], row["total_tokens"], row["spend"]) == (
@@ -9418,13 +9421,19 @@ def test_spend_row_keeps_prefix_hashes_only_when_they_match_stored_prompt_tokens
     )
 
 
-def test_a_prefix_hash_mismatch_drops_only_that_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_prefix_hash_mismatch_records_status_and_preserves_unrelated_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     usage: Final = {"prompt_tokens": 1000, "completion_tokens": 17, "total_tokens": 1017}
     plain: Final = {"owner": "kept", "nested": {"plan": "original"}}
     hashes: Final = {"block_size": 512, "hash_ids": _prefix_hash_ids(3)}
-    dropped: Final = _prefix_spend_row(monkeypatch, {**plain, "prefix_block_hashes": hashes}, usage)
+    captured: Final = {**plain, "prefix_block_hashes": hashes, "prefix_block_hashes_status": "captured"}
+    dropped: Final = _prefix_spend_row(monkeypatch, captured, usage)
     untouched: Final = _prefix_spend_row(monkeypatch, plain, usage)
-    assert json.loads(dropped["metadata"]) == json.loads(untouched["metadata"])
+    assert json.loads(dropped["metadata"]) == {
+        **json.loads(untouched["metadata"]),
+        "spend_logs_metadata": {**plain, "prefix_block_hashes_status": "token_count_mismatch"},
+    }
     assert (dropped["prompt_tokens"], dropped["completion_tokens"], dropped["total_tokens"]) == (1000, 17, 1017)
     assert dropped["spend"] == untouched["spend"] == 0.125
     assert dropped["status"] == untouched["status"] == "success"

@@ -646,12 +646,11 @@ def _snapshotless_cost_breakdown(  # pyright: ignore[reportUnusedFunction]  # sh
         return None
 
 
-def _prefix_hashes_match_stored_prompt(hashes: object, prompt_tokens: int) -> bool:
-    parsed: Final = as_str_mapping(hashes)
-    if parsed is None or prompt_tokens < 1:
+def _prefix_hashes_match_stored_prompt(hashes: Mapping[str, object], prompt_tokens: int) -> bool:
+    if prompt_tokens < 1:
         return False
-    block_size: Final = parsed.get("block_size")
-    hash_ids: Final = as_object_list(parsed.get("hash_ids"))
+    block_size: Final = hashes.get("block_size")
+    hash_ids: Final = as_object_list(hashes.get("hash_ids"))
     if isinstance(block_size, bool) or not isinstance(block_size, int) or block_size < 1 or hash_ids is None:
         return False
     return len(hash_ids) == 1 + (prompt_tokens - 1) // block_size and all(isinstance(value, str) for value in hash_ids)
@@ -665,10 +664,12 @@ def _without_incoherent_prefix_block_hashes(payload: SpendLogsPayload) -> SpendL
     spend_logs_metadata: Final = None if metadata is None else as_str_mapping(metadata.get("spend_logs_metadata"))
     if metadata is None or spend_logs_metadata is None or "prefix_block_hashes" not in spend_logs_metadata:
         return payload
-    if _prefix_hashes_match_stored_prompt(spend_logs_metadata.get("prefix_block_hashes"), payload["prompt_tokens"]):
+    hashes: Final = as_str_mapping(spend_logs_metadata.get("prefix_block_hashes"))
+    if hashes is not None and _prefix_hashes_match_stored_prompt(hashes, payload["prompt_tokens"]):
         return payload
     retained_spend: Final = {key: value for key, value in spend_logs_metadata.items() if key != "prefix_block_hashes"}
-    retained: Final = {**metadata, "spend_logs_metadata": retained_spend}
+    status: Final = {"prefix_block_hashes_status": "token_count_mismatch"} if hashes is not None else {}
+    retained: Final = {**metadata, "spend_logs_metadata": {**retained_spend, **status}}
     return {**payload, "metadata": safe_dumps(retained, non_finite_as_null=True)}
 
 

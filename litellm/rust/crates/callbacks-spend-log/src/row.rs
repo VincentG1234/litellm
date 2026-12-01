@@ -287,6 +287,9 @@ fn drop_incoherent_prefix_hashes(clean: &mut Dict, prompt_tokens: i64) {
     }
     let mut retained = Dict::from_entries(entries);
     retained.remove("prefix_block_hashes");
+    if matches!(hashes, Value::Dict(_)) {
+        retained.set("prefix_block_hashes_status", text("token_count_mismatch"));
+    }
     clean.set("spend_logs_metadata", retained.into_value());
 }
 
@@ -816,7 +819,7 @@ fn session_id(
 mod tests {
     use std::sync::Arc;
 
-    use litellm_python_compat::json;
+    use litellm_python_compat::{Value, json};
     use litellm_redaction::TokenRedactor;
     use rstest::rstest;
 
@@ -903,8 +906,15 @@ mod tests {
         let stored = get(spend, "prefix_block_hashes");
         if kept {
             assert_eq!(stored, Some(&json::loads(hashes).expect("hashes")));
+            assert_eq!(get(spend, "prefix_block_hashes_status"), None);
         } else {
             assert_eq!(stored, None);
+            let expected = matches!(json::loads(hashes).expect("hashes"), Value::Dict(_))
+                .then_some("token_count_mismatch");
+            assert_eq!(
+                get(spend, "prefix_block_hashes_status").and_then(as_str),
+                expected
+            );
         }
         assert_eq!(row.prompt_tokens, prompt_tokens);
         assert_eq!(row.completion_tokens, 17);
