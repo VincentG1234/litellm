@@ -9452,3 +9452,19 @@ def test_prefix_hashes_follow_response_usage_ahead_of_the_logging_fallback(
     stored: Final = json.loads(row["metadata"])
     assert stored["spend_logs_metadata"] == {"owner": "kept", "prefix_block_hashes": hashes}
     assert (row["prompt_tokens"], row["completion_tokens"], row["total_tokens"], row["spend"]) == (512, 1, 513, 0.125)
+
+
+@pytest.mark.parametrize("prompt_tokens", (None, "512", True))
+def test_invalid_prompt_usage_drops_prefix_hashes_without_losing_the_spend_row(
+    monkeypatch: pytest.MonkeyPatch, prompt_tokens: object
+) -> None:
+    usage: Final = {"prompt_tokens": prompt_tokens, "completion_tokens": 1, "total_tokens": 513}
+    plain: Final = {"owner": "kept"}
+    hashes: Final = {"block_size": 512, "hash_ids": _prefix_hash_ids(1)}
+    original: Final = _prefix_spend_row(monkeypatch, plain, usage)
+    row: Final = _prefix_spend_row(monkeypatch, {**plain, "prefix_block_hashes": hashes}, usage)
+    assert json.loads(row["metadata"]) == {
+        **json.loads(original["metadata"]),
+        "spend_logs_metadata": {**plain, "prefix_block_hashes_status": "token_count_mismatch"},
+    }
+    assert row["spend"] == original["spend"] == 0.125

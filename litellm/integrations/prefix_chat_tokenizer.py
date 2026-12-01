@@ -100,13 +100,15 @@ class LocalPrefixChatTokenizer:
             model=model,
             tokenizer=tokenizer,
             chat_template=chat_template,
-            template_kwargs=MappingProxyType(dict(template_kwargs or {})),
+            template_kwargs=template_kwargs or {},
             add_generation_prompt=add_generation_prompt,
         )
 
     def __post_init__(self) -> None:
-        if not self.model or not _RESERVED_TEMPLATE_OPTIONS.isdisjoint(self.template_kwargs):
+        options: Final = MappingProxyType(dict(self.template_kwargs))
+        if not self.model or not _RESERVED_TEMPLATE_OPTIONS.isdisjoint(options):
             raise ValueError("A served model and non-reserved chat template options are required")
+        object.__setattr__(self, "template_kwargs", options)
 
     def __call__(
         self, model: str, messages: Sequence[Mapping[str, object]], tools: object = None

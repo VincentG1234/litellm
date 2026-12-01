@@ -45,9 +45,11 @@ def _tool_name(tool: object) -> str:
 
 
 def test_hash_tokenizer_includes_chat_roles_tools_generation_prompt_and_template_options() -> None:
+    options: Final = {"suffix": "finish"}
     adapter: Final = LocalPrefixChatTokenizer(
-        "served-model", _TemplateTokenizer(), chat_template=_TEMPLATE, template_kwargs={"suffix": "finish"}
+        "served-model", _TemplateTokenizer(), chat_template=_TEMPLATE, template_kwargs=options
     )
+    options["suffix"] = "changed"
     assert adapter(
         "served-model",
         [{"role": "system", "content": "brief"}, {"role": "user", "content": "hello"}],

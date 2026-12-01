@@ -646,8 +646,8 @@ def _snapshotless_cost_breakdown(  # pyright: ignore[reportUnusedFunction]  # sh
         return None
 
 
-def _prefix_hashes_match_stored_prompt(hashes: Mapping[str, object], prompt_tokens: int) -> bool:
-    if prompt_tokens < 1:
+def _prefix_hashes_match_stored_prompt(hashes: Mapping[str, object], prompt_tokens: object) -> bool:
+    if isinstance(prompt_tokens, bool) or not isinstance(prompt_tokens, int) or prompt_tokens < 1:
         return False
     block_size: Final = hashes.get("block_size")
     hash_ids: Final = as_object_list(hashes.get("hash_ids"))

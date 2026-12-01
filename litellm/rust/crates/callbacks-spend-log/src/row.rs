@@ -369,13 +369,10 @@ pub(crate) fn build(
     let attribution = Attribution { payload };
     let rejected_as_unknown_model = input.unknown_model_error_message.is_some();
 
-    let payload_token_count = |field: &str| {
-        payload
-            .and_then(|payload| payload.field(field))
-            .map_or(0, token_count)
+    let usage_value = |field: &str| {
+        get(usage, field).or_else(|| payload.and_then(|payload| payload.field(field)))
     };
-    let usage_token_count =
-        |field: &str| get(usage, field).map_or_else(|| payload_token_count(field), token_count);
+    let usage_token_count = |field: &str| usage_value(field).map_or(0, token_count);
 
     let auth = &input.auth;
     let api_key_value = auth.user_api_key.clone().unwrap_or_else(|| text(""));
@@ -693,7 +690,11 @@ pub(crate) fn build(
     let billing_agent_id = clean.get("billing_agent_id").and_then(text_of);
     let requester_ip_address = clean.get("requester_ip_address").and_then(text_of);
     let prompt_tokens = usage_token_count("prompt_tokens");
-    drop_incoherent_prefix_hashes(&mut clean, prompt_tokens);
+    let comparable_prompt_tokens = match usage_value("prompt_tokens") {
+        Some(Value::Int(_)) => prompt_tokens,
+        _ => 0,
+    };
+    drop_incoherent_prefix_hashes(&mut clean, comparable_prompt_tokens);
     let metadata_json = safe_dumps(&clean.into_value(), true)?;
 
     let placeholdered_request = model_is_placeholdered
@@ -938,5 +939,30 @@ mod tests {
         );
         assert_eq!(row.prompt_tokens, 512);
         assert_eq!(row.completion_tokens, 1);
+    }
+
+    #[rstest]
+    #[case::null("null", 0)]
+    #[case::boolean("true", 1)]
+    #[case::string(r#""512""#, 0)]
+    #[case::float("512.5", 512)]
+    fn invalid_prompt_usage_drops_prefix_hashes_without_changing_billing(
+        #[case] prompt_usage: &str,
+        #[case] stored_prompt_tokens: i64,
+    ) {
+        let row = native_row(
+            &format!(r#""prompt_tokens": {prompt_usage}, "completion_tokens": 1"#),
+            r#"{"block_size": 512, "hash_ids": ["a"]}"#,
+            512,
+        );
+        let metadata = json::loads(&row.metadata).expect("metadata");
+        let spend = get(&metadata, "spend_logs_metadata").expect("spend metadata");
+        assert_eq!(get(spend, "prefix_block_hashes"), None);
+        assert_eq!(
+            get(spend, "prefix_block_hashes_status").and_then(as_str),
+            Some("token_count_mismatch")
+        );
+        assert_eq!(row.prompt_tokens, stored_prompt_tokens);
+        assert_eq!(row.spend, Some(0.125));
     }
 }
